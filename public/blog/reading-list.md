@@ -21,12 +21,6 @@ This book introduced me to core object-oriented design ideas behind SOLID and he
 the value of testing software. It also contrasts sharply with _A Philosophy of Software Design_,
 making it useful for comparing different perspectives and judging when each principle applies.
 
-### [Beyond Cracking the Coding Interview](https://www.beyondctci.com/)
-
-This book expands on the classic _Cracking the Coding Interview_ while adding practical guidance on
-job searching, behavioral interviews, and salary negotiation. It is a must-read for software
-engineering professionals.
-
 ### [How a Second Grader Beats Wall Street](https://www.wiley.com/en-us/How+a+Second+Grader+Beats+Wall+Street%3A+Golden+Rules+Any+Investor+Can+Learn-p-9780470375945)
 
 This book helped me understand the value of low-cost index fund investing, along with other

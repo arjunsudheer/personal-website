@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import { blogPosts } from "./src/data/blog-post-metadata.ts";
 import { renderBlogPostPage, renderStaticPages, type StaticPage } from "./src/site/render.ts";
 
 const baseUrl = "/personal-website/";
@@ -92,13 +91,15 @@ function blogPostPagesPlugin(pages: readonly StaticPage[]): Plugin {
 }
 
 export default defineConfig(async () => {
+    const blogDirectory = new URL("./public/blog/", import.meta.url);
+    const markdownFiles = (await readdir(blogDirectory))
+        .filter((fileName) => fileName.endsWith(".md"))
+        .sort();
     const markdownBySlug = Object.fromEntries(
         await Promise.all(
-            blogPosts.map(async ({ slug }) => {
-                const content = await readFile(
-                    new URL(`./public/blog/${slug}.md`, import.meta.url),
-                    "utf8",
-                );
+            markdownFiles.map(async (fileName) => {
+                const slug = fileName.slice(0, -".md".length);
+                const content = await readFile(new URL(fileName, blogDirectory), "utf8");
                 return [slug, content] as const;
             }),
         ),

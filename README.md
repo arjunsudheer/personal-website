@@ -23,11 +23,10 @@ registered blog Markdown into article HTML.
 
 ## Blogs
 
-Write posts as Markdown files in `public/blog/`, then add the post's slug, title, description, and
-reading time to `src/data/blog-post-metadata.ts`. Add a corresponding `content-card` to
+Write posts as Markdown files in `public/blog/` and add a corresponding `content-card` to
 `pages/blog.html`. See [the blog authoring guide](docs/adding-a-blog-post.md) for the full steps.
-During the build, Vite reads the registered Markdown files and compiles them into static post pages;
-Markdown is not fetched at runtime.
+During the build, Vite reads the Markdown files and extracts each post's slug, title, and
+description from its listing card to compile static post pages; Markdown is not fetched at runtime.
 
 ## Deployment
 

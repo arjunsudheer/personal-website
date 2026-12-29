@@ -2,8 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { blogPosts } from "./data/blog-post-metadata";
-import { renderBlogPostPage, renderStaticPages } from "./site/render";
+import { extractBlogPosts, renderBlogPostPage, renderStaticPages } from "./site/render";
 
 const baseUrl = "/personal-website/";
 const sourceRoutes = {
@@ -15,6 +14,7 @@ const sourceRoutes = {
 const htmlByRoute = Object.fromEntries(
     Object.entries(sourceRoutes).map(([route, path]) => [route, readFileSync(path, "utf8")]),
 );
+const blogPosts = extractBlogPosts(htmlByRoute["/blog/"] ?? "", baseUrl);
 const markdownBySlug = Object.fromEntries(
     blogPosts.map(({ slug }) => [
         slug,
@@ -92,7 +92,7 @@ describe("renderStaticPages", () => {
                 },
                 htmlByRoute,
             ),
-        ).rejects.toThrow("Blog Markdown has no metadata for: unknown-post");
+        ).rejects.toThrow("Blog Markdown has no listing card in pages/blog.html for: unknown-post");
     });
 
     it("requires complete source pages and document metadata", async () => {
@@ -126,6 +126,46 @@ describe("renderStaticPages", () => {
         expect(document.querySelector("main .markdown-content")?.innerHTML).toBe("<p>Body</p>");
         expect(document.querySelector(".back-link")?.getAttribute("href")).toBe(
             "/personal-website/blog/",
+        );
+    });
+});
+
+describe("extractBlogPosts", () => {
+    it("reads slug, title, and description from listing cards and ignores comments", () => {
+        const html = `
+            <!-- <content-card href="/personal-website/blog/draft/"><h2 slot="title">Draft</h2><p slot="text">Hidden</p></content-card> -->
+            <content-card href="/personal-website/blog/example-post/">
+                <h2 slot="title">Notes &amp; Ideas</h2>
+                <p slot="text">
+                    A short &quot;summary&quot;
+                    across lines.
+                </p>
+            </content-card>
+        `;
+
+        expect(extractBlogPosts(html, baseUrl)).toEqual([
+            {
+                slug: "example-post",
+                title: "Notes & Ideas",
+                description: 'A short "summary" across lines.',
+            },
+        ]);
+    });
+
+    it("rejects duplicate slugs and malformed card hrefs", () => {
+        const duplicateHtml = `
+            <content-card href="/personal-website/blog/dup/"><h2 slot="title">One</h2><p slot="text">A</p></content-card>
+            <content-card href="/personal-website/blog/dup/"><h2 slot="title">Two</h2><p slot="text">B</p></content-card>
+        `;
+        const badHrefHtml = `
+            <content-card href="/personal-website/projects/foo/"><h2 slot="title">One</h2><p slot="text">A</p></content-card>
+        `;
+
+        expect(() => extractBlogPosts(duplicateHtml, baseUrl)).toThrow(
+            'Duplicate blog card for slug "dup".',
+        );
+        expect(() => extractBlogPosts(badHrefHtml, baseUrl)).toThrow(
+            'Blog card href "/personal-website/projects/foo/" must match "/personal-website/blog/<slug>/".',
         );
     });
 });

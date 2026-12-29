@@ -10,7 +10,6 @@
     },
     "include": [
         "vite.config.ts",
-        "src/site/**/*.ts",
-        "src/data/**/*.ts"
+        "src/site/**/*.ts"
     ]
 }

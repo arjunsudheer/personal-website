@@ -4,155 +4,106 @@ There is no doubt that AI has massively increased productivity for software engi
 simply prompting often does not yield consistent or adequate results. With rapidly changing software
 releases, the need for effective tests, and the constant work of documentation, AI can quickly turn
 a well-maintained project into “slop.” We’ve all seen those LinkedIn posts of an AI agent “fixing”
-some bug with a 300,000+ line commit diff. That said, the way we use AI has become increasingly
-important, and I would like to share the way I use it to enhance my productivity in a safe and
-stable way.
+some bug with a 300,000+ line commit diff. That is why how we use AI matters just as much as the
+tools themselves. I want to share how I use AI to improve my productivity while keeping my code
+reliable and maintainable.
 
-I don’t use AI to avoid thinking. I use it to spend less time on the mechanical parts of software
-work and more time on the actual judgment. That has made a real difference for me.
+I was first introduced to AI coding tools through "vibe coding," where you prompt an AI agent and
+accept its output at face value. Of course, this approach falls short for more complex projects that
+need to be maintained over time. The biggest shift in how I use AI came when I realized the
+importance of retaining my own judgment. AI tools often lack the judgment needed to make sound
+design decisions and evaluate tradeoffs. I've found that AI works best when I make those decisions
+myself, whether that's choosing a design pattern, defining an API, or structuring interfaces to keep
+the code maintainable. AI can then write the code faster than I could manually. The key is that I
+remain responsible for the design and tradeoffs, while the AI agent handles the implementation.
 
-## The Harness and the Model
+## The Harness
 
-My choice of harness is GitHub Copilot and Codex. I use these mainly because of their generous free
-tiers, but both serve a distinct part of my workflow.
+I use three harnesses: GitHub Copilot, Codex, and Antigravity. I have one shared configuration which
+I keep up to date in the
+[`ai/` directory of my dotfiles repository](https://github.com/arjunsudheer/dotfiles/tree/main/ai).
 
-I reach for GitHub Copilot when I want quick refactors, targeted edits, test fixes, and code
-explanations on a smaller scale. Microsoft has released _autopilot_ mode, which behaves more like
-Claude Code and Codex, but I choose to use GitHub Copilot because it is very easy to review the
-diffs. I find Copilot most helpful when I am manually writing code and want it to make focused
-updates. I use both inline prompts and `TODO` comments for these types of changes.
+For security purposes, I run all agents within a sandboxed environment. I enable assisted reviews,
+which use an LLM-judge to auto-approve safe commands and request approval only for potentially
+destructive commands or commands that need to run outside the sandbox. This allows me to run agents
+cost-effectively without sacrificing their ability to complete the task.
 
-Codex, on the other hand, is the tool I use when I want more autonomy. It is useful for
-prototype-heavy work, larger refactors, and repo-wide changes where I want the agent to explore the
-codebase, make a coherent set of edits, and then come back with something I can review. I still
-check the output carefully, but I do not need to micromanage every file.
+I use auto mode (GitHub Copilot calls it "Copilot Fusion"), which routes my prompt to the most
+appropriate model based on the scope and difficulty of the task. This allows me to run agents in a
+cost-effective manner.
 
-When starting a project or building a larger-scope feature, I often start with Codex to try out
-multiple approaches, evaluate the best one, and then refine with GitHub Copilot.
+I also lean heavily on plan mode. That gives me a chance to catch bad assumptions early, tighten the
+scope, and make sure the work stays aligned with the real problem. I get better oversight and more
+reliable results when I force the model to think in stages, using chain-of-thought prompting,
+instead of jumping straight into code. When I want a small or localized change, I often rely on
+inline prompts and `TODO` comments.
 
-For the model itself, I use GPT-5.6 Luna with Codex at `xhigh` reasoning in plan mode and `high`
-reasoning during execution. I find it fast and capable enough for the kinds of work I do. It is also
-one of the more cost-effective frontier models available. In GitHub Copilot, I generally use auto
-mode, which routes my prompt to the most appropriate model based on the scope and difficulty of the
-task. The important thing for me is not chasing the “best” model, but using a model that is strong
-enough to help me move quickly without sacrificing control.
+Once the models actually start making edits, I rely on the `AGENTS.md` file to make them follow the
+repository's conventions and existing design decisions. In other words, AGENTS.md is the local
+grounding layer which prevents the agent from drifting into generic responses. I write a custom
+AGENTS.md file for each project.
 
-I also lean heavily on plan mode. For me, the value is not just in generating a plan, but in
-reviewing that plan before the agent starts executing. That gives me a chance to catch bad
-assumptions early, tighten the scope, and make sure the work stays aligned with the real problem. In
-both Copilot and Codex, I get better oversight and more reliable results when I force the model to
-think in stages, using chain-of-thought prompting, instead of jumping straight into code.
+## My Custom Agent Configuration
 
-## My config lives in one place, and it is designed to be reused
+### Software Design and Review
 
-I keep the setup for my AI workflow in my
-[ai-config repository](https://github.com/arjunsudheer/ai-config). It contains a shared set of
-reusable agent skills and subagent definitions for both GitHub Copilot and Codex.
+If I only used prompt text, every session would start from scratch. I avoid that by using skills and
+custom subagents.
 
-The important detail is that my Copilot and Codex settings are mirrored, so I treat them as one
-configuration model rather than two separate worlds. The repo keeps that in parallel in the two
-agent trees: the Copilot agent definitions live under
-[.github/agents](https://github.com/arjunsudheer/ai-config/tree/main/.github/agents), while the
-Codex definitions live under
-[.codex/agents](https://github.com/arjunsudheer/ai-config/tree/main/.codex/agents). The actual sync
-is handled by
-[scripts/sync-config.sh](https://github.com/arjunsudheer/ai-config/blob/main/scripts/sync-config.sh),
-which copies the latest setups into the local global config directories so the same workflows stay
-available everywhere.
+I use a custom skill called `software-design`, based on John Ousterhout's _A Philosophy of Software
+Design_.
 
-That matters because I do not want to re-learn or reconfigure my behavior every time I switch tools.
-I want the same ideas to show up in both interfaces.
+When I'm building or refactoring something, the workflow runs in five steps:
 
-## AGENTS.md provides project-specific context
+1. **Research current docs first.** Check up-to-date docs before editing so the agent doesn't lean
+   on deprecated APIs. I use the `Context7` CLI for this task, with the `fetch `MCP server as a
+   backup.
+2. **Check the design before writing code.** Ask whether the change fits the existing structure or
+   whether it calls for a refactor I should approve first.
+3. **Implement the change** using the repo's conventions.
+4. **Add focused tests and useful comments/docs** directly as part of the change, covering expected
+   behavior, edge cases, and non-obvious decisions. I have the `playwright` MCP server configured
+   for the agent to run end-to-end tests.
+5. **Run a design review loop.** Hand the original request, the diff, and the affected public
+   interfaces to a read-only `design-reviewer` subagent.
 
-Project-level context matters a lot more than people expect. I keep that in AGENTS.md for each repo
-I work in, and it is one of the most useful parts of the setup.
+### The `design-reviewer` subagent
 
-For this site, AGENTS.md explains the structure of the project, the package manager, the deployment
-assumptions, the route setup, and the rules around how blog content is expected to work. That helps
-because a good AI agent can otherwise make a technically valid change that is still wrong for the
-repository.
+I have defined a custom subagent called the `design-reviewer`. It only reads files and inspects git
+diffs without editing them. Its job is to check the diff against the design principles and red flags
+to identify potential issues. It then sends its findings back to the main agent, creating a loop to
+iteratively refine the implementation. The main agent addresses suggested local fixes, reruns tests,
+and sends the updated diff back for another pass.
 
-In other words, AGENTS.md is the local grounding layer. It keeps the agent from drifting into
-generic responses. I write a custom AGENTS.md for each project.
+### Guardrails with Hooks
 
-## Skills and subagents make the workflow consistent
+I use hooks to enforce boundaries related to potentially destructive commands and hiding secrets.
 
-If I only used prompt text, every session would start from scratch. I avoid that by using shared
-skills and custom subagents.
+I keep a few shared Python `PreToolUse` scripts backed by a small adapter, that reads and responds
+to the slightly different JSON payload formats across Codex, Copilot, and Antigravity:
 
-The most important skill is the one in
-[.agents/skills/guided-code-updates/SKILL.md](https://github.com/arjunsudheer/ai-config/blob/main/.agents/skills/guided-code-updates/SKILL.md).
-It is essentially my default operating model for code changes: research before editing, keep the
-patch narrow, delegate documentation and tests when useful, and verify before calling it done.
+- `block-env-read.py` denies reading `.env` files across all three harnesses so secrets don't
+  accidentally get pulled into context
+- `ask-rm-permission.py`prompts before `rm`, `rmdir`, or `unlink` to prevent potentially destructive
+  actions from going unchecked
+- `ask-git-writes.py`lets read-only git commands run and asks for approval on anything that writes
+  or modifies the repo
 
-That workflow is important because it stops me from making the worst mistake when using AI: letting
-the assistant wander into a broad refactor because it was “helpful.” The skill helps me keep
-AI-assisted changes small, deliberate, and verifiable.
-
-I also use custom subagents for the work that deserves separation. The definitions are mirrored in
-both ecosystems, and the examples are visible in:
-
-- [.codex/agents/documentor.toml](https://github.com/arjunsudheer/ai-config/blob/main/.codex/agents/documentor.toml)
-- [.codex/agents/test-writer.toml](https://github.com/arjunsudheer/ai-config/blob/main/.codex/agents/test-writer.toml)
-- [.github/agents/documentor.agent.md](https://github.com/arjunsudheer/ai-config/blob/main/.github/agents/documentor.agent.md)
-- [.github/agents/test-writer.agent.md](https://github.com/arjunsudheer/ai-config/blob/main/.github/agents/test-writer.agent.md)
-
-The `documentor` agent is for focused documentation updates. This may include updating inline
-comments, docstrings, `README.md`, or a wiki. The `test-writer` agent exists for writing tests on
-new behavior that is added to the project or updating tests when the behavior changes. This helps me
-keep the project verifiable and gives me confidence that the project works as intended. Of course, I
-still review the test outputs to make sure the agent is not “cheating” by writing an invalid test.
-
-## MCP servers give the agent extra senses
-
-The other part of my setup is MCP. I use the Playwright, fetch, and Context7 MCP servers in my
-editor configuration.
-
-Context7 allows the agent to fetch up-to-date documentation based on the request I make. This may
-include new language or library features. One problem I have noticed with AI-assisted development is
-that the agent will sometimes write changes for an outdated or older version and even use deprecated
-features. This is, of course, not desirable behavior, and the Context7 MCP server has largely
-removed this annoyance from my workflow.
-
-The Playwright MCP server is mainly used for verifying web pages, since it allows the agent to
-inspect the browser, navigate pages, and verify that a UI behaves the way I expect. Since most of my
-projects involve some form of web development, I find the Playwright MCP server useful. The fetch
-MCP server is kept more as a backup in case the agent does not get meaningful information from
-Context7. It allows the agent to read webpages as Markdown, which can be useful for well-known
-documentation references while being far more lightweight than Playwright for the same kind of task.
-
-I have explicitly mentioned when the agent should use the MCP servers I have made available to it in
-the
-[guided-code-updates](https://github.com/arjunsudheer/ai-config/blob/main/.agents/skills/guided-code-updates/SKILL.md)
-skill.
-
-## What a typical session looks like
-
-For a small fix, I usually start with Copilot in the file I am already editing. I ask a focused
-question, ask for the likely implementation surface, make the change, and validate it with the
-narrowest test or check that is relevant. It is fast, local, and low-friction.
-
-For a larger or more exploratory task, I use Codex with a more explicit outcome in mind. I explain
-what should happen, what constraints matter, and how success should be measured. Then I let it
-explore the repo, make a sensible set of edits, and come back with something I can review.
-
-The key is that I review the agent’s work. I look for scope creep, wrong abstractions, hidden
-instability, and places where the solution is too clever for the problem. That helps me use AI
-productively while still keeping the project source code clean and maintainable.
+On top of those global safety checks, I add repo-level `PostToolUse` hooks, such as when I want to
+run a formatter or lint script after an edit. If either fails, the error is sent straight back to
+the agent so formatting and lint issues get fixed right away instead of piling up at the end.
 
 ## The Impact
 
-The reason I have built this workflow is not because I am trying to impress anyone with AI usage. It
-is because I want the tools to fit the way I actually work.
-
 For me, the real value of AI is not speed for speed’s sake. It is leverage. I can prototype faster,
-understand unfamiliar code faster, and spend more time on the important parts of building software
-rather than the tedious parts of writing it. That improves the quality of my work because it gives
-me more room to think about product decisions, edge cases, and design quality.
+understand unfamiliar code faster, and spend more time on the important parts of building software.
+That improves the quality of my work because it gives me more room to think about product decisions,
+edge cases, and design quality.
 
-That said, I still keep the human in the loop. I still decide what matters. I still review. I still
-reject fluff. I still make sure the implementation fits the system and not just the prompt.
+None of this replaces reading the diff. I'm still deciding what actually belongs in the codebase and
+pushing back when a solution is more complicated than the problem. The whole point of putting
+structure around the tools is to move faster without letting the repo slowly get worse every time I
+open an agent.
 
 The best AI workflow is not the one that delegates the most. It is the one that keeps me clear
 enough to stay in control while moving faster than I could on my own.

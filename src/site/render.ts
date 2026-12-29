@@ -3,7 +3,12 @@ import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { blogPosts } from "../data/blog-post-metadata.ts";
+
+export interface BlogPostMetadata {
+    readonly slug: string;
+    readonly title: string;
+    readonly description: string;
+}
 
 export interface StaticPage {
     readonly route: string;
@@ -63,25 +68,81 @@ export function renderBlogPostPage(templateHtml: string, baseUrl: string, page: 
         );
 }
 
+function decodeHtmlEntities(value: string): string {
+    return value.replace(/&(amp|lt|gt|quot|#39|#x27);/gi, (entity) => {
+        const entities: Readonly<Record<string, string>> = {
+            "&amp;": "&",
+            "&lt;": "<",
+            "&gt;": ">",
+            "&quot;": '"',
+            "&#39;": "'",
+            "&#x27;": "'",
+        };
+        return entities[entity.toLowerCase()] ?? entity;
+    });
+}
+
+function slotText(cardHtml: string, slotName: string, slug: string): string {
+    const pattern = new RegExp(
+        `<([a-z0-9-]+)\\b[^>]*\\bslot="${slotName}"[^>]*>([\\s\\S]*?)<\\/\\1>`,
+        "i",
+    );
+    const match = cardHtml.match(pattern);
+    if (!match) {
+        throw new Error(`The blog card for ${slug} is missing its "${slotName}" slot.`);
+    }
+    const text = decodeHtmlEntities((match[2] ?? "").replace(/<[^>]*>/g, ""))
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!text) {
+        throw new Error(`The blog card for ${slug} has an empty "${slotName}" slot.`);
+    }
+    return text;
+}
+
+export function extractBlogPosts(blogHtml: string, baseUrlInput: string): BlogPostMetadata[] {
+    const baseUrl = normalizeBaseUrl(baseUrlInput);
+    const blogPrefix = `${baseUrl}blog/`;
+    const uncommentedHtml = blogHtml.replace(/<!--[\s\S]*?-->/g, "");
+    const cardPattern = /<content-card\b([^>]*)>([\s\S]*?)<\/content-card>/gi;
+    const posts: BlogPostMetadata[] = [];
+    const seenSlugs = new Set<string>();
+
+    for (const match of uncommentedHtml.matchAll(cardPattern)) {
+        const attributes = match[1] ?? "";
+        const body = match[2] ?? "";
+        const hrefMatch = attributes.match(/\bhref="([^"]*)"/i);
+        const href = hrefMatch?.[1] ?? "";
+
+        if (!href.startsWith(blogPrefix) || !href.endsWith("/")) {
+            throw new Error(`Blog card href "${href}" must match "${blogPrefix}<slug>/".`);
+        }
+
+        const slug = href.slice(blogPrefix.length, -1);
+        if (!slug || slug.includes("/")) {
+            throw new Error(`Blog card href "${href}" must match "${blogPrefix}<slug>/".`);
+        }
+        if (seenSlugs.has(slug)) {
+            throw new Error(`Duplicate blog card for slug "${slug}".`);
+        }
+        seenSlugs.add(slug);
+
+        posts.push({
+            slug,
+            title: slotText(body, "title", slug),
+            description: slotText(body, "text", slug),
+        });
+    }
+
+    return posts;
+}
+
 export async function renderStaticPages(
     baseUrlInput: string,
     markdownBySlug: Readonly<Record<string, string>>,
     htmlByRoute: Readonly<Record<string, string>>,
 ): Promise<StaticPage[]> {
     const baseUrl = normalizeBaseUrl(baseUrlInput);
-    const knownSlugs = new Set(blogPosts.map(({ slug }) => slug));
-    const missingSlugs = blogPosts
-        .filter(({ slug }) => !Object.prototype.hasOwnProperty.call(markdownBySlug, slug))
-        .map(({ slug }) => slug);
-    const unknownSlugs = Object.keys(markdownBySlug).filter((slug) => !knownSlugs.has(slug));
-
-    if (missingSlugs.length > 0) {
-        throw new Error(`Missing Markdown for blog post(s): ${missingSlugs.join(", ")}`);
-    }
-    if (unknownSlugs.length > 0) {
-        throw new Error(`Blog Markdown has no metadata for: ${unknownSlugs.join(", ")}`);
-    }
-
     const pages = sourcePageRoutes.map((route): StaticPage => {
         const html = htmlByRoute[route];
         if (html === undefined) {
@@ -92,6 +153,20 @@ export async function renderStaticPages(
     const blogTemplate = htmlByRoute["/blog/"];
     if (blogTemplate === undefined) {
         throw new Error("Missing HTML source for the blog listing page.");
+    }
+
+    const blogPosts = extractBlogPosts(blogTemplate, baseUrl);
+    const knownSlugs = new Set(blogPosts.map(({ slug }) => slug));
+    const missingSlugs = blogPosts
+        .filter(({ slug }) => !Object.prototype.hasOwnProperty.call(markdownBySlug, slug))
+        .map(({ slug }) => slug);
+    const unknownSlugs = Object.keys(markdownBySlug).filter((slug) => !knownSlugs.has(slug));
+
+    if (missingSlugs.length > 0) {
+        throw new Error(`Missing Markdown for blog post(s): ${missingSlugs.join(", ")}`);
+    }
+    if (unknownSlugs.length > 0) {
+        throw new Error(`Blog Markdown has no listing card in pages/blog.html for: ${unknownSlugs.join(", ")}`);
     }
 
     const markdownProcessor = unified()

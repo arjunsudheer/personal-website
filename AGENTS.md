@@ -17,8 +17,8 @@ HTML pages with three reusable custom elements.
   `src/components/` and registered by `src/components/elements.ts`. Page content and layout are
   authored directly in route-specific HTML files; `src/site/render.ts` only compiles Markdown blog
   articles.
-- Blog content: Markdown sources live in `public/blog/`; registered post metadata (slug, title,
-  description, and read time) is in `src/data/blog-post-metadata.ts`.
+- Blog content: Markdown sources live in `public/blog/`; post metadata (slug, title, and
+  description) is derived at build time from the `content-card` entries in `pages/blog.html`.
 - Toolchain: pnpm is pinned to 12.18.0. TypeScript remains at 6.0.3 until `typescript-eslint`
   supports TypeScript 7.
 - Tests: Vitest tests are colocated with the components or in `src/`.
@@ -31,7 +31,7 @@ HTML pages with three reusable custom elements.
 - Keep static page content in the corresponding HTML file under `pages/` and use custom elements
   only for reusable components.
 - Preserve generated page paths and the `/personal-website/` deployment base path.
-- For a blog post, update its Markdown file, metadata entry, and listing card in `pages/blog.html`.
+- For a blog post, update its Markdown file and listing card in `pages/blog.html`.
 
 ## Repository Layout
 
@@ -42,7 +42,6 @@ HTML pages with three reusable custom elements.
 - `src/components/elements.ts`: custom-element registration.
 - `src/site/render.ts`: Markdown-to-HTML processing and blog article page generation.
 - `src/site.css`: global page styles.
-- `src/data/`: blog post metadata.
 - `public/blog/`: Markdown source for blog articles.
 - `src/**/*.test.ts`: component, static page, and build behavior tests.
 
